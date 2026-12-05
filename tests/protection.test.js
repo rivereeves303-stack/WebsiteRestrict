@@ -53,10 +53,15 @@ test('legacy text passwords remain verifiable until replaced with a numeric pass
   assert.equal(await verifyPassword('old-password', replaced), false);
 });
 
-test('challenge includes a randomized code and meaningful manual text', () => {
+test('challenge includes two passages with randomized codes and meaningful manual text', () => {
   const text = challengeText();
-  assert.match(text, /。确认码\d{4}$/);
-  assert.ok(text.length > 35);
+  const passages = text.split('\n');
+  assert.equal(passages.length, 2);
+  for (const passage of passages) {
+    assert.match(passage, /。确认码\d{4}$/);
+    assert.ok(passage.length > 35);
+  }
+  assert.equal(new Set(passages.flatMap(passage => passage.split('。')[0].split('，'))).size, 4);
 });
 
 test('only existing rule changes, removal, disabling and protection changes require verification', () => {

@@ -1,6 +1,6 @@
 {
   "name": "website-restrict",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "留白：按使用时长、每周时段和日期限制网站访问的浏览器扩展",
   "private": true,
   "type": "module",
@@ -15,6 +15,7 @@
     "test": "node --test",
     "check": "node scripts/check.mjs",
     "test:browser": "node scripts/browser-smoke.mjs",
+    "test:internal": "node scripts/internal-page-smoke.mjs",
     "package": "node scripts/package.mjs"
   }
 }

@@ -1,4 +1,4 @@
-import { localDay, matches, validateRule, isBlocked, accrue, activeMilliseconds, nextAllowedAt, describe, normalizeDomain, websiteStatus } from './core.js';
+import { localDay, matches, validateRule, isBlocked, accrue, activeMilliseconds, nextAllowedAt, describe, normalizeDomain, websiteStatus, isInternalTarget } from './core.js';
 import { MUTATIONS, publicProtection, createProtection, challengeText, normalizeProtection, needsVerification, verifyKey } from './protection.js';
 
 let queue = Promise.resolve();
@@ -21,15 +21,18 @@ async function refresh(change) {
   await chrome.storage.local.set(saved);
 
   const blocked = saved.enabled ? saved.rules.filter(r => isBlocked(r, saved.usage)) : [];
+  const networkBlocked = blocked.filter(rule => !isInternalTarget(rule.domain));
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: existing.map(r => r.id),
-    addRules: blocked.map((r, i) => ({ id: i + 1, priority: 1, action: { type: 'redirect', redirect: { regexSubstitution: chrome.runtime.getURL('blocked.html?site=') + '\\1' } }, condition: { requestDomains: [r.domain], regexFilter: '^https?://([^/:]+).*', resourceTypes: ['main_frame'] } }))
+    addRules: networkBlocked.map((r, i) => ({ id: i + 1, priority: 1, action: { type: 'redirect', redirect: { regexSubstitution: chrome.runtime.getURL('blocked.html?site=') + '\\1' } }, condition: { requestDomains: [r.domain], regexFilter: '^https?://([^/:]+).*', resourceTypes: ['main_frame'] } }))
   });
   const tabs = await chrome.tabs.query({});
   for (const tab of tabs) {
-    if (blocked.some(r => matches(r.domain, tab.url))) {
-      await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`blocked.html?site=${encodeURIComponent(new URL(tab.url).hostname)}`) }).catch(() => {});
+    const blockedUrl = [tab.pendingUrl, tab.url].find(url => url && blocked.some(r => matches(r.domain, url)));
+    if (blockedUrl) {
+      const target = isInternalTarget(blockedUrl) ? normalizeDomain(blockedUrl) : new URL(blockedUrl).hostname;
+      await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`blocked.html?site=${encodeURIComponent(target)}`) }).catch(() => {});
     }
   }
   const focused = await chrome.windows.getLastFocused().catch(() => null);
@@ -37,7 +40,7 @@ async function refresh(change) {
   // An idle user may still be reading the homepage. Count visible foreground
   // time regardless of input activity or media playback; pause on screen lock.
   const tab = focused?.focused && idle !== 'locked' ? (await chrome.tabs.query({ active: true, windowId: focused.id }))[0] : null;
-  const next = saved.enabled && tab?.url && /^https?:/.test(tab.url) && !blocked.some(r => matches(r.domain, tab.url)) ? { url: tab.url, tabId: tab.id, since: now } : null;
+  const next = saved.enabled && tab?.url && (/^https?:/.test(tab.url) || isInternalTarget(tab.url)) && !blocked.some(r => matches(r.domain, tab.url)) ? { url: tab.url, tabId: tab.id, since: now } : null;
   await chrome.storage.session.set({ active: next });
   await chrome.alarms.clear('quota');
   if (next) {
@@ -55,7 +58,8 @@ chrome.runtime.onInstalled.addListener(() => run(boot));
 chrome.runtime.onStartup.addListener(() => run(boot));
 chrome.alarms.onAlarm.addListener(tick);
 chrome.tabs.onActivated.addListener(tick);
-chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url || info.status === 'complete') tick(); });
+chrome.tabs.onCreated.addListener(tick);
+chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url || info.status) tick(); });
 chrome.tabs.onRemoved.addListener(tick);
 chrome.windows.onFocusChanged.addListener(tick);
 chrome.idle.onStateChanged.addListener(tick);
@@ -88,9 +92,11 @@ async function handle(message, sender) {
   if (message.action === 'blockedStatus') {
     const saved = await refresh();
     const domain = normalizeDomain(message.site);
-    const rules = saved.enabled ? saved.rules.filter(r => matches(r.domain, `https://${domain}/`)) : [];
+    const internal = isInternalTarget(domain);
+    const targetUrl = internal ? domain : `https://${domain}/`;
+    const rules = saved.enabled ? saved.rules.filter(r => matches(r.domain, targetUrl)) : [];
     const active = rules.filter(r => isBlocked(r, saved.usage));
-    return { ok: true, status: { domain, blocked: active.length > 0, until: nextAllowedAt(rules, saved.usage), reasons: active.map(describe), now: Date.now() } };
+    return { ok: true, status: { domain, internal, blocked: active.length > 0, until: nextAllowedAt(rules, saved.usage), reasons: active.map(describe), now: Date.now() } };
   }
   if (message.action === 'authorize') {
     const { pending = {} } = await chrome.storage.session.get('pending');

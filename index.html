@@ -22,7 +22,8 @@
     <footer><span>✧ 不必时刻自律，让规则帮你一点。</span><span>留白 · 专注于此刻</span></footer>
   </main>
   <dialog id="editor"><form id="rule-form"><div class="dialog-heading"><div><div class="eyebrow">A LITTLE LESS DISTRACTION</div><h2 id="editor-title">添加网站规则</h2></div><button type="button" class="icon-button" id="close-editor" aria-label="关闭">×</button></div>
-    <label class="field">网站地址<input name="domain" placeholder="例如 bilibili.com 或 https://www.bilibili.com" required maxlength="253"><small>限制整个网站及其子域名，不区分具体页面。</small></label>
+    <label class="field">网站或浏览器页面<input name="domain" placeholder="例如 bilibili.com 或 vivaldi://extensions" required maxlength="253"><small>网站匹配域名及子域名；内部页支持 extensions、settings、history、downloads、bookmarks、flags。</small></label>
+    <p class="hint-box" id="internal-hint" hidden>浏览器内部页建议选择“始终禁用”。此功能通过标签页跳转提醒限制访问，内部页可能短暂显示，部分浏览器入口可能无法识别；它不能阻止浏览器原生停用或卸载插件。</p>
     <label class="field">显示名称 <span class="optional">可选</span><input name="name" placeholder="例如 视频与娱乐" maxlength="40"></label>
     <label class="field">限制方式<select name="type"><option value="quota">每日额度 · 用满后限制</option><option value="schedule">定时限制 · 指定时段禁用</option><option value="dates">日期限制 · 指定日期禁用</option><option value="always">始终禁用 · 随时保持专注</option></select></label>
     <div data-panel="quota"><label class="field">每天可使用的分钟数<input type="number" name="minutes" min="1" max="1440" value="30"><small>每天零点重置。只要网页停留在前台就会计时，无需播放视频或操作鼠标；切换应用、标签页或锁屏时暂停。</small></label></div>
@@ -34,7 +35,7 @@
   <dialog id="protection-editor"><form id="protection-form">
     <div class="dialog-heading"><h2>设置修改保护</h2><button class="icon-button" type="button" id="close-protection" aria-label="关闭">×</button></div>
     <label class="check-line"><input type="checkbox" name="protectionEnabled"> 开启修改与关闭保护</label>
-    <div id="password-fields" hidden><label class="field">4 位数字密码<input name="newPassword" type="password" readonly inputmode="none" maxlength="4" autocomplete="off" placeholder="点击下方数字按钮"><small>先点击要填写的密码框，再用数字按钮输入。已有密码时留空可保留。</small></label><label class="field">再次确认 4 位密码<input name="confirmPassword" type="password" readonly inputmode="none" maxlength="4" autocomplete="off" placeholder="点击此框，再用数字按钮确认"></label><div id="setup-pin-pad"></div></div>
+    <div id="password-fields" hidden><label class="field">4 位数字密码<input name="newPassword" type="password" readonly inputmode="none" maxlength="4" autocomplete="off" placeholder="点击下方数字按钮"><small>使用下方数字按钮输入 4 位密码。已有密码时留空可保留。</small></label><div id="setup-pin-pad"></div></div>
     <p class="hint">设置密码后，每次验证都可以任选密码或文字挑战，通过其中一种即可。未设置密码时仍可使用文字挑战。添加网站规则和开启限制无需验证，修改、删除规则及关闭限制需要验证。</p><p id="protection-error" class="error" role="alert"></p><div class="dialog-footer"><button type="button" class="secondary" id="cancel-protection">取消</button><button type="submit" class="primary" id="save-protection">保存保护设置</button></div>
   </form></dialog>
   <div id="toast" role="status" hidden></div><script type="module" src="app.js"></script>

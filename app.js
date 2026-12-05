@@ -1,4 +1,4 @@
-import { isBlocked, describe, localDay } from './core.js';
+import { isBlocked, describe, localDay, isInternalTarget } from './core.js';
 import { protectedRequest } from './guard-ui.js';
 import { createPinPad } from './pin-input.js';
 const $ = s => document.querySelector(s);
@@ -69,7 +69,9 @@ function openEditor(rule) {
     for (const input of form.querySelectorAll('[name="days"]')) input.checked = (rule.days || []).includes(Number(input.value));
   } else { form.elements.from.value = localDay(); form.elements.to.value = localDay(); }
   panels(); $('#editor').showModal();
+  $('#internal-hint').hidden = !isInternalTarget(form.elements.domain.value);
 }
+form.elements.domain.addEventListener('input', () => { $('#internal-hint').hidden = !isInternalTarget(form.elements.domain.value); });
 $('#add-rule').onclick = () => openEditor(); $('#empty-add').onclick = () => openEditor();
 $('#close-editor').onclick = $('#cancel-editor').onclick = () => $('#editor').close();
 form.elements.type.onchange = panels;
@@ -90,11 +92,11 @@ setInterval(() => { if (!document.hidden && !$('#editor').open) request('get').c
 document.addEventListener('visibilitychange', () => { if (!document.hidden) request('get').catch(e => toast(e.message)); });
 
 const protectionForm = $('#protection-form');
-const setupPin = createPinPad([protectionForm.elements.newPassword, protectionForm.elements.confirmPassword], $('#setup-pin-pad'));
+const setupPin = createPinPad([protectionForm.elements.newPassword], $('#setup-pin-pad'));
 function passwordFields() {
   const password = protectionForm.elements.protectionEnabled.checked;
   $('#password-fields').hidden = !password;
-  for (const name of ['newPassword', 'confirmPassword']) protectionForm.elements[name].disabled = !password;
+  protectionForm.elements.newPassword.disabled = !password;
 }
 $('#configure-protection').onclick = () => {
   protectionForm.reset();
@@ -112,7 +114,6 @@ protectionForm.onsubmit = async event => {
   const newPassword = enabled ? fields.newPassword.value : '';
   const passwordEnabled = enabled && Boolean(newPassword || state.protection?.passwordEnabled);
   if (newPassword && !/^\d{4}$/.test(newPassword)) { $('#protection-error').textContent = '请点击数字按钮输入完整的 4 位密码'; return; }
-  if (enabled && newPassword !== fields.confirmPassword.value) { $('#protection-error').textContent = '两次输入的密码不一致'; return; }
   $('#save-protection').disabled = true;
   try {
     await request('protection', { settings: { passwordEnabled, challengeEnabled: enabled, newPassword } });

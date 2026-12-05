@@ -14,7 +14,7 @@ const server = createServer((_request, response) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const websiteUrl = `http://localhost:${server.address().port}/`;
-const child = spawn(browser, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--disable-extensions-except=${resolve('.')}`, `--load-extension=${resolve('.')}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+const child = spawn(browser, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--enable-unsafe-extension-debugging', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
 const pause = ms => new Promise(r => setTimeout(r, ms));
 let socket;
 try {
@@ -24,17 +24,21 @@ try {
   }
   assert.ok(port, 'Browser debugging endpoint started');
   console.log('Browser debugging endpoint ready');
-  let worker;
-  for (let i = 0; i < 50; i++) {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    worker = targets.find(t => t.type === 'service_worker' && t.url.endsWith('/background.js'));
-    if (worker) break;
-    await pause(150);
-  }
-  assert.ok(worker, 'Unpacked extension loaded');
-  console.log('Extension background loaded');
-  const extension = new URL(worker.url).host;
-  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(`chrome-extension://${extension}/index.html`)}`, { method: 'PUT' })).json();
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(15000) })).json();
+  const extension = await new Promise((resolveId, reject) => {
+    const client = new WebSocket(version.webSocketDebuggerUrl);
+    const timeout = setTimeout(() => { client.close(); reject(new Error('Timed out loading unpacked extension')); }, 15000);
+    client.onopen = () => client.send(JSON.stringify({ id: 1, method: 'Extensions.loadUnpacked', params: { path: resolve('.') } }));
+    client.onmessage = event => {
+      const message = JSON.parse(event.data);
+      if (message.id !== 1) return;
+      clearTimeout(timeout); client.close();
+      if (message.error) reject(new Error(message.error.message)); else resolveId(message.result.id);
+    };
+    client.onerror = () => { clearTimeout(timeout); reject(new Error('Browser debugging connection failed')); };
+  });
+  console.log('Project extension loaded');
+  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(`chrome-extension://${extension}/index.html`)}`, { method: 'PUT', signal: AbortSignal.timeout(15000) })).json();
   console.log('Dashboard target created');
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
@@ -42,10 +46,10 @@ try {
   const pending = new Map();
   socket.onmessage = event => {
     const message = JSON.parse(event.data);
-    if (pending.has(message.id)) { const { resolve, reject } = pending.get(message.id); pending.delete(message.id); if (message.error) reject(new Error(message.error.message)); else resolve(message.result); }
+    if (pending.has(message.id)) { const { resolve, reject, timeout } = pending.get(message.id); clearTimeout(timeout); pending.delete(message.id); if (message.error) reject(new Error(message.error.message)); else resolve(message.result); }
   };
   function cdp(method, params = {}) {
-    return new Promise((resolve, reject) => { const id = ++sequence; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
+    return new Promise((resolve, reject) => { const id = ++sequence; const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`Timed out: ${method}`)); }, 15000); pending.set(id, { resolve, reject, timeout }); socket.send(JSON.stringify({ id, method, params })); });
   }
   async function evaluate(expression) {
     const result = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -55,6 +59,8 @@ try {
   await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1365, height: 950, deviceScaleFactor: 1, mobile: false });
   await pause(1000);
+  for (let attempt = 0; attempt < 50 && await evaluate('document.title') !== '留白 · 网站使用限制'; attempt++) await pause(100);
+  if (await evaluate('document.title') !== '留白 · 网站使用限制') console.log(await evaluate('JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,2000)})'));
   assert.equal(await evaluate('document.title'), '留白 · 网站使用限制');
   assert.equal(await evaluate('document.querySelector("#empty").hidden'), false);
   await evaluate('document.querySelector("#add-rule").click(); document.querySelector("[name=domain]").value = "localhost"; document.querySelector("[name=type]").value = "always"; document.querySelector("[name=type]").dispatchEvent(new Event("change")); document.querySelector("#rule-form").requestSubmit()');
@@ -114,7 +120,22 @@ try {
   await cdp('Page.navigate', { url: `chrome-extension://${extension}/index.html` });
   await pause(500);
 
-  await evaluate('document.querySelector("#configure-protection").click(); const f = document.querySelector("#protection-form"); f.elements.protectionEnabled.click(); for(const name of ["newPassword","confirmPassword"]){f.elements[name].focus(); for(const digit of "0123")document.querySelector(`#setup-pin-pad [data-key="${digit}"]`).click();} f.requestSubmit()');
+  // Internal pages use tab redirects, including the vivaldi:extensions shorthand
+  // and the chrome://extensions URL actually reported by Chromium browsers.
+  await evaluate('document.querySelector("#add-rule").click(); const f=document.querySelector("#rule-form");f.elements.domain.value="vivaldi:extensions";f.elements.domain.dispatchEvent(new Event("input"));f.elements.type.value="always";f.elements.type.dispatchEvent(new Event("change"))');
+  assert.equal(await evaluate('document.querySelector("#internal-hint").hidden'), false);
+  await evaluate('document.querySelector("#rule-form").requestSubmit()');
+  await pause(500);
+  await cdp('Page.navigate', { url: 'chrome://extensions/' });
+  await pause(1000);
+  assert.match(await evaluate('location.href'), /blocked.html\?site=/);
+  assert.match(await evaluate('document.querySelector("#reason").textContent'), /extensions.*限制/);
+  assert.equal(await evaluate('document.querySelector("#remaining-time").textContent'), '持续限制中');
+  assert.equal(await evaluate('document.querySelector("#retry").hidden'), true);
+  await cdp('Page.navigate', { url: `chrome-extension://${extension}/index.html` });
+  await pause(500);
+  await evaluate('(async()=>{const s=await chrome.runtime.sendMessage({action:"get"});const r=s.data.rules.find(r=>r.domain==="vivaldi://extensions");await chrome.runtime.sendMessage({action:"delete",id:r.id});})()');
+  await evaluate('document.querySelector("#configure-protection").click(); const f = document.querySelector("#protection-form"); f.elements.protectionEnabled.click(); for(const digit of "0123")document.querySelector(`#setup-pin-pad [data-key="${digit}"]`).click(); f.requestSubmit()');
   await pause(750);
   assert.equal(await evaluate('document.querySelector("#protection-status").textContent'), '密码或文字挑战，任选一种验证');
   await evaluate('document.querySelector("#add-rule").click(); document.querySelector("[name=domain]").value="new.test"; document.querySelector("#rule-form").requestSubmit()');

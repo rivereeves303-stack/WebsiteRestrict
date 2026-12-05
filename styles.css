@@ -23,7 +23,7 @@
 .field input.pin-display { text-align:center;letter-spacing:14px;font-size:22px;cursor:pointer;caret-color:transparent; }
 .field input.pin-active { border-color:#85a174;box-shadow:0 0 0 2px #edf3e7; }
 .auth-dialog h2 { margin-top: 15px; }
-.challenge-source { user-select: none; -webkit-user-select: none; background: #edf3e7; border-radius: 8px; padding: 16px; color: #49633c; line-height: 2; font-size: 14px; }
+.challenge-source { user-select: none; -webkit-user-select: none; white-space: pre-line; background: #edf3e7; border-radius: 8px; padding: 16px; color: #49633c; line-height: 2; font-size: 14px; }
 #auth-text { width: 100%; padding: 12px; border: 1px solid #dfe6d9; border-radius: 7px; font: inherit; resize: vertical; color: var(--ink); }
 #auth-text:focus { outline: 2px solid #9ab888; }
 .popup-body:has(.auth-dialog[open]) { width: 420px; min-height: 560px; }

@@ -15,9 +15,9 @@ function draw() {
     const minutes = Math.floor(seconds % 3600 / 60);
     $('#remaining-time').textContent = seconds === 0 ? '正在确认是否解除…' : `${days ? `${days} 天 ` : ''}${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   }
-  $('#release-at').textContent = status.blocked ? (status.until === null ? '始终禁用或重复规则连续覆盖，没有自动解除时间。' : `预计可访问：${new Date(status.until).toLocaleString('zh-CN')}（本机时间）`) : '点击下方按钮重新访问网站。';
-  $('#retry').hidden = status.blocked;
-  $('#retry').href = `https://${status.domain}/`;
+  $('#release-at').textContent = status.blocked ? (status.until === null ? '始终禁用或重复规则连续覆盖，没有自动解除时间。' : `预计可访问：${new Date(status.until).toLocaleString('zh-CN')}（本机时间）`) : status.internal ? '请在地址栏重新输入原浏览器页面地址。' : '点击下方按钮重新访问网站。';
+  $('#retry').hidden = status.blocked || status.internal;
+  if (!status.internal) $('#retry').href = `https://${status.domain}/`;
   $('#block-reasons').replaceChildren(...status.reasons.map(reason => { const li = document.createElement('li'); li.textContent = reason; return li; }));
 }
 async function update() {

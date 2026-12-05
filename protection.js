@@ -53,7 +53,10 @@ export async function verifyPassword(password, protection) {
 }
 export function challengeText() {
   const phrases = ['我选择把注意力留给真正重要的事情', '短暂的冲动不必改变我已经做好的决定', '在修改规则之前我要认真想一想自己的目标', '我愿意给未来的自己多留一点专注的时间'];
-  const numbers = crypto.getRandomValues(new Uint32Array(3));
+  const numbers = crypto.getRandomValues(new Uint32Array(5));
   const first = numbers[0] % phrases.length;
-  return `${phrases[first]}，${phrases[(first + 1 + numbers[1] % 3) % phrases.length]}。确认码${1000 + numbers[2] % 9000}`;
+  const second = (first + 1 + numbers[1] % 3) % phrases.length;
+  const remaining = phrases.filter((_, index) => index !== first && index !== second);
+  if (numbers[3] % 2) remaining.reverse();
+  return `${phrases[first]}，${phrases[second]}。确认码${1000 + numbers[2] % 9000}\n${remaining[0]}，${remaining[1]}。确认码${1000 + numbers[4] % 9000}`;
 }

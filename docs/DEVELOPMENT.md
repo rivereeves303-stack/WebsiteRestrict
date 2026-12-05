@@ -40,6 +40,10 @@ npm run test:browser
 
 自动测试不执行真实卸载；该 API 通过模拟验证。发布前还应手动检查锁屏、浏览器重启、跨零点和休眠恢复的行为。
 
+浏览器验证通过测试专用调试接口加载扩展，只在临时配置中启用调试选项。需要支持 `Extensions.loadUnpacked` 的现代 Chromium 浏览器。
+
+单独验证浏览器内部页可执行 `npm run test:internal`，使用 `BROWSER_PATH` 环境变量指定 Vivaldi 或其他 Chromium 浏览器的可执行文件。该测试直接连接扩展后台，检查 `vivaldi://extensions/` 和 `chrome://extensions/` 的标签页跳转及暂停行为，不依赖无界面模式对浏览器管理页的页面调试支持。内部页采用跳转限制，不能保证浏览器级防卸载。
+
 ## 打包与提交
 
 修改版本时同时更新 `manifest.json` 和 `package.json`。ZIP、CRX、私钥、浏览器配置和本地环境文件不提交到 Git。历史安装包不保留在源码目录；需要时从对应 Git 提交重新打包。

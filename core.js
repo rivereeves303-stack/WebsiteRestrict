@@ -2,9 +2,24 @@ export function localDay(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+const INTERNAL_PAGES = new Set(['extensions', 'settings', 'history', 'downloads', 'bookmarks', 'flags']);
+export function isInternalTarget(value) {
+  return /^(vivaldi|chrome|edge):/i.test(String(value || '').trim());
+}
+function internalPage(value) {
+  const match = /^(vivaldi|chrome|edge):(?:\/\/)?([a-z][a-z0-9-]*)(?:[/?#].*)?$/i.exec(String(value || '').trim());
+  if (!match || !INTERNAL_PAGES.has(match[2].toLowerCase())) return null;
+  return { scheme: match[1].toLowerCase(), page: match[2].toLowerCase() };
+}
+
 export function normalizeDomain(value) {
   const input = String(value || '').trim();
   if (!input || /[\s*]/.test(input)) throw new Error('请输入有效的网址，例如 bilibili.com');
+  if (isInternalTarget(input)) {
+    const target = internalPage(input);
+    if (!target) throw new Error('支持的浏览器内部页：extensions、settings、history、downloads、bookmarks、flags');
+    return `${target.scheme}://${target.page}`;
+  }
   let url;
   try { url = new URL(input.includes('://') ? input : `https://${input}`); } catch { throw new Error('网址格式不正确'); }
   if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password || url.port) throw new Error('请使用不带端口号的 HTTP / HTTPS 网站地址');
@@ -14,6 +29,10 @@ export function normalizeDomain(value) {
 }
 
 export function matches(domain, url) {
+  if (isInternalTarget(domain)) {
+    const target = internalPage(domain), actual = internalPage(url);
+    return Boolean(target && actual && target.page === actual.page);
+  }
   try { const u = new URL(url); return ['http:', 'https:'].includes(u.protocol) && (u.hostname === domain || u.hostname.endsWith(`.${domain}`)); } catch { return false; }
 }
 

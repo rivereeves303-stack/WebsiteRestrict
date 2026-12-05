@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeDomain, matches, validateRule, isBlocked, localDay, accrue, activeMilliseconds, nextAllowedAt, websiteStatus } from '../core.js';
+import { normalizeDomain, matches, validateRule, isBlocked, localDay, accrue, activeMilliseconds, nextAllowedAt, websiteStatus, isInternalTarget } from '../core.js';
 
 test('URLs normalize safely; subdomains match without matching lookalike domains', () => {
   assert.equal(normalizeDomain(' https://www.BILIBILI.com/video/123 '), 'bilibili.com');
@@ -10,6 +10,31 @@ test('URLs normalize safely; subdomains match without matching lookalike domains
   assert.equal(matches('example.com', 'https://example.com.evil.test/'), false);
   assert.equal(matches('example.com', 'chrome://settings'), false);
   for (const value of ['', '*.example.com', 'hello world', 'javascript:alert(1)', 'https://user:pass@example.com', 'example.com:8080', 'foo..com']) assert.throws(() => normalizeDomain(value));
+});
+
+test('browser internal pages normalize short addresses and match Chromium browser aliases', () => {
+  assert.equal(normalizeDomain('vivaldi:extensions'), 'vivaldi://extensions');
+  assert.equal(normalizeDomain('VIVALDI://EXTENSIONS/?id=test'), 'vivaldi://extensions');
+  assert.equal(normalizeDomain('edge://settings/privacy'), 'edge://settings');
+  for (const scheme of ['vivaldi', 'chrome', 'edge']) {
+    assert.equal(matches('vivaldi://extensions', `${scheme}://extensions/?id=example`), true);
+    assert.equal(matches('vivaldi://extensions', `${scheme}://settings`), false);
+  }
+  assert.equal(matches('vivaldi://extensions', 'https://extensions/'), false);
+  assert.equal(matches('vivaldi://extensions', 'chrome-extension://extensions/index.html'), false);
+  assert.equal(matches('vivaldi://extensions', 'chrome://extensions.evil.test'), false);
+  assert.equal(isInternalTarget('https://example.com'), false);
+  for (const target of ['vivaldi://unknown', 'chrome://', 'chrome://user@extensions', 'edge://extensions:80']) assert.throws(() => normalizeDomain(target));
+});
+
+test('browser page rules support quotas and time restrictions using the same rule engine', () => {
+  const quota = validateRule({ domain: 'vivaldi:history', type: 'quota', minutes: 1 });
+  const now = new Date('2026-11-02T10:00:00').getTime();
+  const usage = accrue([quota], {}, { url: 'chrome://history/', since: now - 15000 }, now);
+  assert.equal(usage[quota.id], 15000);
+  assert.equal(isBlocked(quota, { [quota.id]: 60000 }), true);
+  const schedule = validateRule({ domain: 'vivaldi://extensions', type: 'schedule', days: [1], start: '09:00', end: '18:00' });
+  assert.equal(isBlocked(schedule, {}, new Date(now)), true);
 });
 
 test('validation rejects invalid quotas, dates, weekdays and times', () => {

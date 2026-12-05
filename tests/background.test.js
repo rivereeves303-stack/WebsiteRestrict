@@ -14,7 +14,7 @@ test('background persists rules, applies network redirects, accounts foreground 
       session: { get: async () => structuredClone(session), set: async value => { session = { ...session, ...structuredClone(value) }; } }
     },
     declarativeNetRequest: { getDynamicRules: async () => dynamic, updateDynamicRules: async value => { dynamic = value.addRules; } },
-    tabs: { query: async () => structuredClone(tabs), update: async (id, value) => Object.assign(tabs.find(t => t.id === id), value), onActivated: event('activated'), onUpdated: event('updated'), onRemoved: event('removed') },
+    tabs: { query: async () => structuredClone(tabs), update: async (id, value) => { const tab = tabs.find(t => t.id === id); Object.assign(tab, value); delete tab.pendingUrl; return tab; }, onCreated: event('created'), onActivated: event('activated'), onUpdated: event('updated'), onRemoved: event('removed') },
     windows: { getLastFocused: async () => ({ id: 1, focused }), onFocusChanged: event('focus') },
     idle: { queryState: async () => idleState, onStateChanged: event('idle') },
     alarms: { create: async () => {}, clear: async () => {}, onAlarm: event('alarm') },
@@ -127,5 +127,25 @@ test('background persists rules, applies network redirects, accounts foreground 
   session.pending[result.challenge.id].expires = Date.now() - 1;
   assert.equal((await send({ action: 'authorize', id: result.challenge.id, method: 'password', password: '9876' })).ok, false);
   assert.equal(events.message({ action: 'delete', id: protectedId }, pageSender, () => {}), undefined);
+  await send({ action: 'enabled', enabled: true });
+  tabs[0].url = 'chrome://extensions/?id=test';
+  result = await send({ action: 'save', rule: { domain: 'vivaldi:extensions', type: 'always' } });
+  assert.equal(result.ok, true);
+  const internalId = result.data.rules.find(rule => rule.domain === 'vivaldi://extensions').id;
+  assert.match(tabs[0].url, /blocked.html\?site=chrome%3A%2F%2Fextensions/);
+  assert.ok(dynamic.every(rule => rule.condition.requestDomains.every(domain => !domain.includes('://'))));
+  tabs[0].url = 'https://unrelated.test/'; tabs[0].pendingUrl = 'edge://extensions/';
+  await send({ action: 'get' });
+  assert.match(tabs[0].url, /blocked.html\?site=edge%3A%2F%2Fextensions/);
+  const internalStatus = await new Promise(resolve => events.message({ action: 'blockedStatus', site: 'chrome://extensions' }, { ...sender, url: 'chrome-extension://test/blocked.html' }, resolve));
+  assert.equal(internalStatus.status.internal, true);
+  assert.equal(internalStatus.status.blocked, true);
+  assert.equal(internalStatus.status.until, null);
+  result = await send({ action: 'toggle', id: internalId });
+  assert.equal(result.requiresAuth, true);
+  await send({ action: 'authorize', id: result.challenge.id, method: 'challenge', text: result.challenge.text });
+  tabs[0].url = 'vivaldi://extensions/';
+  await send({ action: 'get' });
+  assert.equal(tabs[0].url, 'vivaldi://extensions/', 'Paused browser page rule permits access');
   delete globalThis.chrome;
 });
